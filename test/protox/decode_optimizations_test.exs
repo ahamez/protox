@@ -1,5 +1,6 @@
 defmodule Protox.DecodeOptimizationsTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   import Bitwise
 
@@ -26,7 +27,40 @@ defmodule Protox.DecodeOptimizationsTest do
   end
 
   describe "packed unsigned varint fast path" do
-    for {parser, bits} <- [parse_repeated_uint32: 32, parse_repeated_uint64: 64] do
+    for {parser, scalar_parser, bits} <- [
+          {:parse_repeated_uint32, :parse_uint32, 32},
+          {:parse_repeated_uint64, :parse_uint64, 64}
+        ] do
+      property "#{parser} agrees with scalar decoding around runs of one-byte values" do
+        short = integer(0..127)
+
+        mixed =
+          one_of([
+            short,
+            integer(128..16_383),
+            integer(16_384..((1 <<< 32) - 1)),
+            integer((1 <<< 32)..((1 <<< 64) - 1)),
+            integer((1 <<< 64)..(1 <<< 84))
+          ])
+
+        check all(
+                prefix <- list_of(mixed, max_length: 12),
+                run <- list_of(short, min_length: 4, max_length: 24),
+                suffix <- list_of(mixed, max_length: 12),
+                acc <- list_of(short, max_length: 8)
+              ) do
+          values = prefix ++ run ++ suffix
+          bytes = IO.iodata_to_binary(Enum.map(values, &Protox.Varint.encode/1))
+
+          {decoded, <<>>} =
+            Enum.map_reduce(values, bytes, fn _value, rest ->
+              apply(Protox.Decode, unquote(scalar_parser), [rest])
+            end)
+
+          assert apply(Protox.Decode, unquote(parser), [acc, bytes]) == Enum.reverse(decoded, acc)
+        end
+      end
+
       test "#{parser} preserves the accumulator, order, and truncation across unroll boundaries" do
         bits = unquote(bits)
         mask = (1 <<< bits) - 1
