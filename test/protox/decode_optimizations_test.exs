@@ -25,6 +25,34 @@ defmodule Protox.DecodeOptimizationsTest do
     end
   end
 
+  describe "packed unsigned varint fast path" do
+    for {parser, bits} <- [parse_repeated_uint32: 32, parse_repeated_uint64: 64] do
+      test "#{parser} preserves the accumulator, order, and truncation across unroll boundaries" do
+        bits = unquote(bits)
+        mask = (1 <<< bits) - 1
+
+        for count <- 0..9 do
+          short = Enum.take([0, 127, 1, 64, 2, 126, 3, 65, 4], count)
+          values = short ++ [128, (1 <<< bits) + 5, (1 <<< 84) + 7] ++ Enum.reverse(short)
+          bytes = IO.iodata_to_binary(Enum.map(values, &Protox.Varint.encode/1))
+
+          expected =
+            values
+            |> Enum.map(&(&1 &&& mask))
+            |> Enum.reverse([42])
+
+          assert apply(Protox.Decode, unquote(parser), [[42], bytes]) == expected
+        end
+      end
+
+      test "#{parser} rejects a truncated varint after a four-value run" do
+        assert_raise Protox.DecodingError, fn ->
+          apply(Protox.Decode, unquote(parser), [[42], <<0, 1, 2, 127, 128, 128>>])
+        end
+      end
+    end
+  end
+
   # parse_repeated_* prepend onto their accumulator: they return the elements in
   # reverse wire order, and the generated finish-decode step performs the single
   # reverse that restores wire order.

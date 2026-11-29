@@ -301,6 +301,11 @@ defmodule Protox.Decode do
   @spec parse_repeated_uint32([non_neg_integer()], binary()) :: [non_neg_integer()]
   def parse_repeated_uint32(acc, <<>>), do: acc
 
+  # Each one-byte varint fits both unsigned types, so truncation is unnecessary.
+  def parse_repeated_uint32(acc, <<0::1, a::7, 0::1, b::7, 0::1, c::7, 0::1, d::7, rest::binary>>) do
+    parse_repeated_uint32([d, c, b, a | acc], rest)
+  end
+
   for {pattern, value} <- varint_fast_clauses do
     def parse_repeated_uint32(acc, unquote(pattern)) do
       parse_repeated_uint32([truncate_unsigned32(unquote(value)) | acc], unquote(varint_rest))
@@ -342,6 +347,10 @@ defmodule Protox.Decode do
 
   @spec parse_repeated_uint64([non_neg_integer()], binary()) :: [non_neg_integer()]
   def parse_repeated_uint64(acc, <<>>), do: acc
+
+  def parse_repeated_uint64(acc, <<0::1, a::7, 0::1, b::7, 0::1, c::7, 0::1, d::7, rest::binary>>) do
+    parse_repeated_uint64([d, c, b, a | acc], rest)
+  end
 
   for {pattern, value} <- varint_fast_clauses do
     def parse_repeated_uint64(acc, unquote(pattern)) do
