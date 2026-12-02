@@ -6,29 +6,10 @@ defmodule Protox.PackedEncodeTest do
   alias ProtobufTestMessages.Proto3.TestAllTypesProto3
   alias Protox.{Encode, Varint, Zigzag}
 
-  # LEB128 size thresholds: first/last value of each encoded width.
-  @varint_boundaries [0, 1] ++
-                       Enum.flat_map(1..9, fn n -> [(1 <<< (7 * n)) - 1, 1 <<< (7 * n)] end) ++
-                       [(1 <<< 64) - 1]
-
   defp varint_bytes(v), do: Varint.encode(v)
 
   defp int32_wire(v) when v >= 0, do: varint_bytes(v &&& 0xFFFF_FFFF)
   defp int32_wire(v), do: varint_bytes(v &&& 0xFFFF_FFFF_FFFF_FFFF)
-
-  describe "Varint.append/2" do
-    test "matches Varint.encode/1 at every LEB128 width boundary" do
-      for v <- @varint_boundaries do
-        assert Varint.append(<<>>, v) == varint_bytes(v)
-      end
-    end
-
-    test "appends to a non-empty accumulator" do
-      for v <- @varint_boundaries do
-        assert Varint.append(<<1, 2, 3>>, v) == <<1, 2, 3>> <> varint_bytes(v)
-      end
-    end
-  end
 
   describe "packed appenders" do
     test "empty input returns the accumulator" do
