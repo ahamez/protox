@@ -39,3 +39,17 @@ jobs:
         run: |
           mix local.hex --force
           elixir proofs/${{ matrix.codec }}.exs
+
+      - name: Check that swapping two uint32 values breaks the order proof
+        if: matrix.codec == 'packed'
+        run: |
+          sed -i 's/parse_repeated_uint32(\[d, c, b, a | acc\], rest)/parse_repeated_uint32([c, d, b, a | acc], rest)/' lib/protox/decode.ex
+          git diff --exit-code --quiet lib/protox/decode.ex && exit 1
+          git diff -- lib/protox/decode.ex
+          if elixir proofs/packed.exs > "$RUNNER_TEMP/mutation.log" 2>&1; then
+            echo "The order proof accepted the mutation"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/mutation.log"
+          grep -F 'PackedDecode error' "$RUNNER_TEMP/mutation.log"
+          grep -F 'unsolved goals' "$RUNNER_TEMP/mutation.log"

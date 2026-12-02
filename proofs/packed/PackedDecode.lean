@@ -76,9 +76,9 @@ theorem long (size : Width) (d : Fin 128) (w : Word) (acc : Term) (xs : List Boo
       conv => lhs; first | rw [«parse_repeated_uint32/2».eq_def] | rw [«parse_repeated_uint64/2».eq_def]
       simp (disch := omega) only [nonempty_byte, read_flag, read_digit, read_tail _ ht,
         Bool.false_eq_true, ite_false, ite_true, extract_some, ↓skip_zero, left_shift,
-        Int.reduceToNat, bind, Except.bind, pure, Except.pure, combine, Nat.reducePow,
+        Int.reduceToNat, bind, Except.bind, combine, Nat.reducePow,
         truncate32, truncate64, scalar]
-      first
+      all_goals first
       | rfl
       | apply congrArg (fun n : Nat => «parse_repeated_uint32/2» (.cons (Width.u32.clip n) acc) (ofBits xs))
         simp only [Word.value] <;> omega
