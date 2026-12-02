@@ -1,6 +1,4 @@
-Mix.install([{:lynx, "0.2.0"}],
-  system_env: [{"ELAN_TOOLCHAIN", "leanprover/lean4:v4.36.0"}]
-)
+Mix.install([{:lynx, "0.2.0"}])
 
 source = Path.expand("../lib/protox/zigzag.ex", __DIR__)
 beam_dir = Path.join(System.tmp_dir!(), "protox-zigzag-#{System.pid()}")

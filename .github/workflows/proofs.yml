@@ -17,8 +17,15 @@ jobs:
           elixir-version: "1.20.4"
           otp-version: "29.0.6"
 
-      - name: Install Lean toolchain manager
-        run: sudo apt-get update && sudo apt-get install -y elan zstd
+      - name: Install Lean
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          install_args: github:leanprover/lean4
+          add_shims_to_path: false
+          cache: false
+
+      - name: Add Lean to PATH
+        run: echo "$(mise where github:leanprover/lean4)/bin" >> "$GITHUB_PATH"
 
       - name: Verify the production ZigZag codec
         run: |
