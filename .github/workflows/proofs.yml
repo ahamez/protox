@@ -1,0 +1,33 @@
+name: Formal proofs
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  zigzag:
+    name: ZigZag laws
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - uses: erlef/setup-beam@fc68ffb90438ef2936bbb3251622353b3dcb2f93 # v1.24.0
+        with:
+          elixir-version: "1.20.4"
+          otp-version: "29.0.6"
+
+      - name: Install Lean
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          install_args: github:leanprover/lean4
+          add_shims_to_path: false
+          cache: false
+
+      - name: Add Lean to PATH
+        run: echo "$(mise where github:leanprover/lean4)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify the production ZigZag codec
+        run: |
+          mix local.hex --force
+          elixir proofs/zigzag.exs
