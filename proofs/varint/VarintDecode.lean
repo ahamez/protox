@@ -76,14 +76,7 @@ theorem decoded (n : Nat) (tail : List Bool) (ht : tail.length % 8 = 0) :
     «decode/1» (ofBits (wire n ++ tail)) = .ok (.tuple #[.integer n, ofBits tail]) := by
   have slow := fallback n 0 0 tail ht (by decide)
   simp only [Nat.pow_zero, Nat.mul_one, Nat.zero_add] at slow
-  by_cases h1 : n < 128
-  case' neg => by_cases h2 : n < 16384
-  case' neg => by_cases h3 : n < 2097152
-  case' neg => by_cases h4 : n < 268435456
-  case' neg => by_cases h5 : n < 34359738368
-  case' neg => by_cases h6 : n < 4398046511104
-  case' neg => by_cases h7 : n < 562949953421312
-  case' neg => by_cases h8 : n < 72057594037927936
+  split_fast_widths n
   all_goals
     generalize shape : wire n ++ tail = xs at slow ⊢
     simp (disch := omega) only [wire_small, wire_large, Nat.div_div_eq_div_mul, Nat.reduceMul,

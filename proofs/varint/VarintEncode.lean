@@ -17,23 +17,24 @@ private theorem above {α} (n : Nat) (k : Int) (yes no : Unit → Except Excepti
     (h : ¬ (n : Int) < k) : Lynx.Except.guard («</2» (.integer n) (.integer k)) yes no = no () := by
   rw [guard_lt]; simp [h]
 
+-- Keep nested segment builders opaque until their inputs are known. Unfolding
+-- Except.bind at each segment duplicates the remaining computation in the kernel.
+private theorem bindOk {α β} (a : α) (f : α → Except Exception β) :
+    (Except.ok a).bind f = f a := rfl
+
+private theorem thenOk {α β} (a : α) (f : α → Except Exception β) :
+    ((Except.ok a : Except Exception α) >>= f) = f a := rfl
+
 theorem encoded (n : Nat) : «encode/1» (.integer n) = .ok (ofBits (wire n)) := by
   induction n using Nat.strongRecOn with
   | ind n ih =>
-    by_cases h : n < 128
-    case' neg => by_cases h : n < 16384
-    case' neg => by_cases h : n < 2097152
-    case' neg => by_cases h : n < 268435456
-    case' neg => by_cases h : n < 34359738368
-    case' neg => by_cases h : n < 4398046511104
-    case' neg => by_cases h : n < 562949953421312
-    case' neg => by_cases h : n < 72057594037927936
+    split_fast_widths n
     all_goals
       rw [«encode/1».eq_def]
       simp (disch := omega) only [↓below, ↓above, shr, flag, seven, byte, Nat.reducePow,
-        Int.reduceToNat, Except.bind, bind, Except.instMonad, append_bits, List.nil_append,
+        Int.reduceToNat, bindOk, thenOk, append_bits, List.nil_append,
         List.cons_append]
-      try simp (disch := omega) only [ih, binary_bits _ (aligned _), Except.bind, append_bits,
+      try simp (disch := omega) only [ih, binary_bits _ (aligned _), bindOk, thenOk, append_bits,
         List.nil_append, List.cons_append]
       simp (disch := omega) only [byte_last, wire_small, wire_large, Nat.div_div_eq_div_mul, Nat.reduceMul, List.cons_append]
 
@@ -47,20 +48,13 @@ theorem appended (n : Nat) (acc : List Bool) (ha : acc.length % 8 = 0) :
       apply ih _ (by omega)
       simp only [List.length_append, List.length_cons, digit, integerBits_length]
       omega
-    by_cases h : n < 128
-    case' neg => by_cases h : n < 16384
-    case' neg => by_cases h : n < 2097152
-    case' neg => by_cases h : n < 268435456
-    case' neg => by_cases h : n < 34359738368
-    case' neg => by_cases h : n < 4398046511104
-    case' neg => by_cases h : n < 562949953421312
-    case' neg => by_cases h : n < 72057594037927936
-    case' neg => by_cases h : n < 9223372036854775808
-    case' neg => by_cases h : n < 18446744073709551616
+    split_fast_widths n
+    case' neg => by_cases h : n < 2^63
+    case' neg => by_cases h : n < 2^64
     all_goals
       rw [«append/2».eq_def]
       simp (disch := omega) only [↓below, ↓above, shr, flag, seven, byte, Nat.reducePow,
-        Int.reduceToNat, Except.bind, bind, Except.instMonad, append_bits, List.nil_append,
+        Int.reduceToNat, bindOk, thenOk, append_bits, List.nil_append,
         List.cons_append, binary_bits acc ha]
       try simp (disch := omega) only [recur]
       simp (disch := omega) only [byte_last, wire_small, wire_large, Nat.div_div_eq_div_mul,

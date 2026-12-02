@@ -29,10 +29,6 @@ theorem binary_bits (bits : List Bool) (h : bits.length % 8 = 0) :
   simp only [binarySegment, ofBits, pack_bitSize]
   simp [h]
 
-theorem segment (n w : Nat) :
-    integerSegment (.integer n) (.integer w) 1 false = .ok (ofBits (integerBits n w false)) :=
-  integerSegment_bits _ _
-
 theorem shift (n k : Nat) :
     «bsr/2» (.integer n) (.integer k) = .ok (.integer (n / 2^k : Nat)) := by
   simp [«bsr/2», Int.shiftRight_eq_div_pow, Int.natCast_ediv]
@@ -77,6 +73,18 @@ theorem reference (n : Nat) : «canonical/1» (.integer n) = .ok (ofBits (wire n
       have more : integerBits (128 + (n : Int) % 128) 8 false = true :: digit n := by
         simpa [Int.natCast_emod] using byte_more n
       simp [small, h, recur', binary_bits _ (aligned _), Except.bind, append_bits, byte, more]
+
+-- Both production fast paths unroll the first eight widths. The last case
+-- remains unbounded and is handled by the relevant recursion invariant.
+macro "split_fast_widths " n:term : tactic => `(tactic| (
+  by_cases h : $n < 2^7
+  case' neg => by_cases h : $n < 2^14
+  case' neg => by_cases h : $n < 2^21
+  case' neg => by_cases h : $n < 2^28
+  case' neg => by_cases h : $n < 2^35
+  case' neg => by_cases h : $n < 2^42
+  case' neg => by_cases h : $n < 2^49
+  case' neg => by_cases h : $n < 2^56))
 
 theorem guard_lt {α} (n : Nat) (k : Int) (yes no : Unit → Except Exception α) :
     Lynx.Except.guard («</2» (.integer n) (.integer k)) yes no =
