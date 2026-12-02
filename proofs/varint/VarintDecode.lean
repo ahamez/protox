@@ -34,6 +34,8 @@ private theorem combine (a d s : Nat) (h : a < 2 ^ s) :
   change (Except.ok (Term.integer ((a ||| (d <<< s) : Nat) : Int)) : Except Exception Term) = _
   rw [disjoint _ _ _ h]
 
+-- The accumulator contains the low s bits already consumed. The remaining
+-- varint contributes its value shifted left by s, and the suffix survives intact.
 private theorem fallback (n a s : Nat) (tail : List Bool)
     (ht : tail.length % 8 = 0) (ha : a < 2^s) :
     «do_decode/3» (.integer a) (.integer s) (ofBits (wire n ++ tail)) =
@@ -42,8 +44,8 @@ private theorem fallback (n a s : Nat) (tail : List Bool)
   | ind n ih =>
     rw [«do_decode/3».eq_def]
     by_cases small : n < 128
-    · simp [-Int.natCast_shiftLeft, -Int.natCast_emod, wire_small n small, read_flag, read_digit, read_tail _ ht, Nat.mod_eq_of_lt small,
-        left_shift, combine _ _ _ ha]
+    · simp [-Int.natCast_shiftLeft, -Int.natCast_emod, wire_small n small, read_flag, read_digit,
+        read_tail _ ht, Nat.mod_eq_of_lt small, left_shift, combine _ _ _ ha]
     · have large : 128 ≤ n := by omega
       have ha' : a + n % 128 * 2^s < 2^(s+7) := by
         rw [Nat.pow_add]
@@ -55,8 +57,8 @@ private theorem fallback (n a s : Nat) (tail : List Bool)
         congr 2
         omega
       simp only [total] at body
-      simp [-Int.natCast_shiftLeft, -Int.natCast_emod, wire_large n large, List.append_assoc, read_flag, read_digit, read_tail, aligned,
-        ht, Nat.add_mod, left_shift, combine _ _ _ ha] at body ⊢
+      simp [-Int.natCast_shiftLeft, -Int.natCast_emod, wire_large n large, List.append_assoc,
+        read_flag, read_digit, read_tail, aligned, ht, Nat.add_mod, left_shift, combine _ _ _ ha] at body ⊢
       exact body
 
 private theorem left_shift_literal (n : Nat) (k : Int) (h : 0 ≤ k) :

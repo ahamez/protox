@@ -36,7 +36,8 @@ theorem encoded (n : Nat) : «encode/1» (.integer n) = .ok (ofBits (wire n)) :=
         List.cons_append]
       try simp (disch := omega) only [ih, binary_bits _ (aligned _), bindOk, thenOk, append_bits,
         List.nil_append, List.cons_append]
-      simp (disch := omega) only [byte_last, wire_small, wire_large, Nat.div_div_eq_div_mul, Nat.reduceMul, List.cons_append]
+      simp (disch := omega) only [byte_last, wire_small, wire_large, Nat.div_div_eq_div_mul,
+        Nat.reduceMul, List.cons_append]
 
 theorem appended (n : Nat) (acc : List Bool) (ha : acc.length % 8 = 0) :
     «append/2» (ofBits acc) (.integer n) = .ok (ofBits (acc ++ wire n)) := by
