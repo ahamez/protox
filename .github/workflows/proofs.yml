@@ -13,6 +13,7 @@ jobs:
         include:
           - { name: ZigZag, codec: zigzag }
           - { name: Varint, codec: varint }
+          - { name: Packed unsigned varint, codec: packed }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
