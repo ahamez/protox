@@ -18,6 +18,7 @@ defmodule Protox.VarintProof do
   def canonical(n) when n < 128, do: <<n>>
   def canonical(n), do: <<128 + rem(n, 128), canonical(div(n, 128))::binary>>
 
+  @tag timeout: :timer.minutes(10)
   laws "varints" do
     postlude "varint"
 

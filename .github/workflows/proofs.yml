@@ -31,6 +31,8 @@ jobs:
         run: echo "$(mise where github:leanprover/lean4)/bin" >> "$GITHUB_PATH"
 
       - name: Verify the production codec
+        env:
+          LYNX_DEBUG: lean
         run: |
           mix local.hex --force
           elixir proofs/${{ matrix.codec }}.exs
