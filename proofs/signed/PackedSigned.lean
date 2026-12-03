@@ -35,7 +35,7 @@ theorem signed32 (n : Nat) : «truncate_signed32/1» (.integer n) = .ok (.intege
     rw [Nat.and_two_pow_sub_one_eq_mod]
   have guard : (2147483648 ≤ (n : Int) % 4294967296) ↔ 2147483648 ≤ n % 4294967296 := by omega
   by_cases h : 2147483648 ≤ n % 4294967296 <;>
-    simp [«truncate_signed32/1», mask, signed, Width.bits, guard, h, Lynx.Except.guard, Erlang.erlang.«-/2»]
+    simp [«truncate_signed32/1», mask, signed, Width.bits, guard, h]
 
 theorem signed64 (n : Nat) : «truncate_signed64/1» (.integer n) = .ok (.integer (signed .int64 n)) := by
   have mask : Erlang.erlang.«band/2» (.integer n) (.integer 18446744073709551615) =
@@ -44,7 +44,7 @@ theorem signed64 (n : Nat) : «truncate_signed64/1» (.integer n) = .ok (.intege
     rw [Nat.and_two_pow_sub_one_eq_mod]
   have guard : (9223372036854775808 ≤ (n : Int) % 18446744073709551616) ↔ 9223372036854775808 ≤ n % 18446744073709551616 := by omega
   by_cases h : 9223372036854775808 ≤ n % 18446744073709551616 <;>
-    simp [«truncate_signed64/1», mask, signed, Width.bits, guard, h, Lynx.Except.guard, Erlang.erlang.«-/2»]
+    simp [«truncate_signed64/1», mask, signed, Width.bits, guard, h]
 
 theorem scalar_step (size : Width) (w : Word) (tail : List Bool) (ht : tail.length % 8 = 0) :
     scalar size (ofBits (w.put tail)) = .ok (.tuple #[.integer (signed size w.value), ofBits tail]) := by
@@ -73,11 +73,11 @@ theorem step (size : Width) (w : Word) (acc : Term) (xs : List Bool) (ht : xs.le
         Bool.false_eq_true, ite_false, ite_true, extract_some, ↓skip_zero, left_shift,
         Int.reduceToNat, bind, Except.bind, combine, Nat.reducePow, signed32, signed64, one]
       all_goals first
-      | rfl
       | apply congrArg (fun n : Nat => «parse_repeated_int32/2» (.cons (.integer (signed .int32 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
       | apply congrArg (fun n : Nat => «parse_repeated_int64/2» (.cons (.integer (signed .int64 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
+      | rfl
 
 def scalarLoop (size : Width) : Nat → Term → Term → Except Exception Term
   | 0, acc, _ => .ok acc
