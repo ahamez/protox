@@ -4,6 +4,9 @@ public import Elixir.Protox.Decode
 
 @[expose] public section
 
+set_option maxRecDepth 8192
+set_option maxHeartbeats 4000000
+
 namespace PackedFloat
 open Lynx Lynx.Term.Bitstring Elixir.Protox.Decode
 
@@ -23,8 +26,8 @@ theorem empty (k : Kind) (acc : Term) : k.packed acc (ofBits []) = .ok acc := by
   · rw [«parse_repeated_float/2».eq_def]; rfl
   · rw [«parse_repeated_double/2».eq_def]; rfl
 
-private def binary (bytes : List UInt8) : Term :=
-  .bitstring ⟨bytes.toArray⟩ 0 (by decide)
+def binary (bytes : List UInt8) : Term :=
+  .bitstring ⟨bytes.toArray⟩ 0 (valid_aligned _)
 
 -- Positive and negative quiet and signaling NaNs have the same Protox value.
 example : Kind.scalar .single (binary [0, 0, 128, 127]) =
