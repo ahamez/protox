@@ -13,6 +13,10 @@ def Kind.width : Kind → Nat
   | .fixed32 | .sfixed32 => 32
   | .fixed64 | .sfixed64 => 64
 
+private def Kind.segmentSize : Kind → Term
+  | .fixed32 | .sfixed32 => .integer 32
+  | .fixed64 | .sfixed64 => .integer 64
+
 def Kind.signed : Kind → Bool
   | .sfixed32 | .sfixed64 => true
   | _ => false
@@ -43,12 +47,13 @@ def value {k : Kind} (w : Field k) : Term :=
   .integer (if k.signed && n ≥ 2^(k.width-1) then (n : Int) - 2^k.width else (n : Int))
 
 private theorem readField (k : Kind) (w : Field k) (tail : List Bool) :
-    matchInteger (ofBits (put w tail)) (.integer k.width) 1 k.signed true =
+    matchInteger (ofBits (put w tail)) k.segmentSize 1 k.signed true =
       some (value w, ofBits tail) := by
+  rw [show k.segmentSize = .integer k.width by cases k <;> rfl]
   obtain ⟨bits, h⟩ := w
   have pos : 0 < k.width := by cases k <;> decide
   simp only [put, matchInteger, ofBits, pack_toBits, value]
-  simp [← h, pos, List.length_append, show 0 < bits.length by omega]
+  simp [← h, List.length_append, show 0 < bits.length by omega]
 
 private theorem aligned {k : Kind} (ws : List (Field k)) : (payload ws).length % 8 = 0 := by
   induction ws with
@@ -68,12 +73,12 @@ private theorem nonempty {k : Kind} (w : Field k) (tail : List Bool) :
   simp [matchEnd_bits, put, w.property] <;> omega
 
 private theorem readEmpty (k : Kind) :
-    matchInteger (ofBits []) (.integer k.width) 1 k.signed true = none := by cases k <;> rfl
+    matchInteger (ofBits []) k.segmentSize 1 k.signed true = none := by cases k <;> rfl
 
 theorem scalar_step (k : Kind) (w : Field k) (ws : List (Field k)) :
     k.scalar (ofBits (put w (payload ws))) = .ok (.tuple #[value w, ofBits (payload ws)]) := by
   have field := readField k w (payload ws)
-  cases k <;> simp only [Kind.width, Kind.signed] at field <;>
+  cases k <;> simp only [Kind.segmentSize, Kind.signed] at field <;>
     simp [Kind.scalar, «parse_fixed32/1», «parse_fixed64/1», «parse_sfixed32/1», «parse_sfixed64/1»,
       field, tailOK]
 
@@ -108,10 +113,10 @@ private theorem one (k : Kind) (w : Field k) (ws : List (Field k)) (acc : Term)
   have stop := readEmpty k
   match ws with
   | [] | [_] | [_, _] => _
-  | _ :: _ :: _ :: _ => simp at short
+  | _ :: _ :: _ :: _ => simp at short; omega
   all_goals
     simp only [payload] at ht ⊢
-    cases k <;> simp only [Kind.packed, Kind.width, Kind.signed] at rd stop ⊢
+    cases k <;> simp only [Kind.packed, Kind.segmentSize, Kind.signed] at rd stop ⊢
     all_goals
       unfold_packed_lhs
       simp only [nonempty, rd, stop, extract_some, extract_none, ht]
@@ -122,7 +127,7 @@ private theorem four (k : Kind) (a b c d : Field k) (ws : List (Field k)) (acc :
         (ofBits (payload ws)) := by
   have rd := readField k
   have ht := tailOK ws
-  cases k <;> simp only [Kind.packed, Kind.width, Kind.signed] at rd ⊢
+  cases k <;> simp only [Kind.packed, Kind.segmentSize, Kind.signed] at rd ⊢
   all_goals
     unfold_packed_lhs
     simp only [nonempty, rd, extract_some, ht]
@@ -154,8 +159,29 @@ theorem scalar_values (k : Kind) (ws : List (Field k)) (acc : Term) :
     simp only [List.length_cons, payload, scalarLoop, scalar_step, bind, Except.bind]
     exact ih _
 
-theorem packed_agrees_with_scalar (k : Kind) (ws : List (Field k)) (acc : Term) :
-    k.packed acc (ofBits (payload ws)) = scalarLoop k ws.length acc (ofBits (payload ws)) := by
-  rw [packed_values, scalar_values]
+-- Every whole-field payload can be split this way, including the empty binary.
+private theorem split_fields (k : Kind) (bits : List Bool) (h : bits.length % k.width = 0) :
+    ∃ ws : List (Field k), payload ws = bits ∧ ws.length = bits.length / k.width := by
+  by_cases nil : bits = []
+  · subst bits
+    exact ⟨[], rfl, by simp⟩
+  have pos := List.length_pos_iff.mpr nil
+  have enough : k.width ≤ bits.length := by cases k <;> simp [Kind.width] at * <;> omega
+  have alignedRest : (bits.drop k.width).length % k.width = 0 := by
+    cases k <;> simp [Kind.width] at * <;> omega
+  obtain ⟨rest, hr, hn⟩ := split_fields k (bits.drop k.width) alignedRest
+  let first : Field k := ⟨bits.take k.width, by simp [Nat.min_eq_left enough]⟩
+  refine ⟨first :: rest, ?_, ?_⟩
+  · simp [payload, put, first, hr]
+  · rw [List.length_cons, hn, List.length_drop]
+    cases k <;> simp [Kind.width] at * <;> omega
+termination_by bits.length
+decreasing_by simp only [List.length_drop]; cases k <;> simp [Kind.width] at * <;> omega
+
+theorem packed_agrees_with_scalar (k : Kind) (bits : List Bool)
+    (whole : bits.length % k.width = 0) (acc : Term) :
+    k.packed acc (ofBits bits) = scalarLoop k (bits.length / k.width) acc (ofBits bits) := by
+  obtain ⟨ws, rfl, hn⟩ := split_fields k bits whole
+  rw [← hn, packed_values, scalar_values]
 
 end Fixed
