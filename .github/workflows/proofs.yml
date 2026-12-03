@@ -14,6 +14,7 @@ jobs:
           - { name: ZigZag, codec: zigzag }
           - { name: Varint, codec: varint }
           - { name: Packed unsigned varint, codec: packed }
+          - { name: Packed fixed-width, codec: packed, family: fixed }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -38,4 +39,4 @@ jobs:
           LYNX_DEBUG: lean
         run: |
           mix local.hex --force
-          elixir proofs/${{ matrix.codec }}.exs
+          elixir proofs/${{ matrix.codec }}.exs ${{ matrix.family }}
