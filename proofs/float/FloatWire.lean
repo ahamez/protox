@@ -25,8 +25,9 @@ theorem empty (k : Kind) (acc : Term) : k.packed acc (ofBits []) = .ok acc := by
   · rw [«parse_repeated_float/2».eq_def]; rfl
   · rw [«parse_repeated_double/2».eq_def]; rfl
 
-def Kind.pos : Kind → Nat | .single => 32895 | .double => 61567
-def Kind.neg : Kind → Nat | .single => 33023 | .double => 61695
+-- Core Erlang matches the infinity literals as big-endian integers over wire bytes.
+def Kind.pos : Kind → Nat | .single => 0x807F | .double => 0xF07F
+def Kind.neg : Kind → Nat | .single => 0x80FF | .double => 0xF0FF
 
 def Field.float {k : Kind} (w : Field k) : Option Term :=
   match k with
@@ -81,6 +82,13 @@ def Field.value {k : Kind} (w : Field k) : Term :=
   if w.big = k.pos then .atom "infinity"
   else if w.big = k.neg then .atom "-infinity"
   else w.float.getD (.atom "nan")
+
+-- Both signs and every NaN payload use the same atom. The exact infinity
+-- encodings take precedence because they also have an all-ones exponent.
+theorem special_value (k : Kind) (w : Field k) (h : w.special) :
+    w.value = (if w.big = k.pos then .atom "infinity"
+               else if w.big = k.neg then .atom "-infinity" else .atom "nan") := by
+  simp only [Field.value, (float_isNone k w).mpr h, Option.getD_none]
 
 theorem finite_value (k : Kind) (w : Field k) (v : Term) (h : w.float = some v) : w.value = v := by
   have notSpecial : ¬w.special := by rw [← float_isNone, h]; simp

@@ -66,7 +66,7 @@ private theorem sum_wire (bytes : List Byte) (offset n : Nat) (aligned : offset%
   | nil => simp [wire,little]
   | cons b bs ih =>
     change offset + (byteBits b ++ wire bs).length ≤ n at room
-    have len : (byteBits b).length = 8 := integerBits_length .. 
+    have len : (byteBits b).length = 8 := integerBits_length ..
     simp only [List.length_append, len] at room
     change (((byteBits b ++ wire bs).zipIdx offset).map _).sum = _
     rw [List.zipIdx_append, List.map_append, List.sum_append, chunk b offset n aligned (by omega),
@@ -93,9 +93,6 @@ theorem decode_append (a b : List Bool) :
   change (a ++ b).foldl step 0 = _
   rw [List.foldl_append]
   exact shift b (a.foldl step 0) 0
-
-theorem decode_byte (b : Byte) : decodeInteger (byteBits b) false = b.val := by
-  rw [byteBits, decodeInteger_integerBits, Nat.mod_eq_of_lt b.isLt]
 
 theorem little_lt (bs : List Byte) : little bs < 2^(8*bs.length) := by
   induction bs with
@@ -137,6 +134,7 @@ def Kind.width : Kind → Nat | .single => 32 | .double => 64
 def Kind.lowBytes : Kind → Nat | .single => 2 | .double => 6
 def Kind.fracBits : Kind → Nat | .single => 7 | .double => 4
 
+-- The scalar NaN clauses split the exponent across the last two wire bytes.
 structure Field (k : Kind) where
   low : List Byte
   size : low.length = k.lowBytes

@@ -62,6 +62,8 @@ private theorem one (k : Kind) (w : Field k) (rest : List (Field k)) (acc : Term
       simp only [nonempty, rd, scalar, bind, Except.bind]
       repeat' first | (split <;> simp only [extract_some, extract_none, rd, stop])
 
+-- A special value anywhere in the four-word lookahead sends the first word
+-- through the scalar clause. The next iteration retries with the remaining words.
 private theorem block (k : Kind) (a b c d : Field k) (ws : List (Field k)) (acc : Term) :
     k.packed acc (ofBits (put a (put b (put c (put d (payload ws)))))) =
       if a.float.isSome && b.float.isSome && c.float.isSome && d.float.isSome then
