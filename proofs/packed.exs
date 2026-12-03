@@ -15,7 +15,7 @@ Code.prepend_path(beam_dir)
 defmodule Protox.PackedProof do
   import Lynx.Lean
 
-  def verify() do
+  def verify(family) do
     module = Protox.Decode
     source = Path.expand("../lib/protox/decode.ex", __DIR__)
 
@@ -25,20 +25,28 @@ defmodule Protox.PackedProof do
       :beam_lib.chunks(:code.which(module), [:debug_info])
 
     {:ok, core} = backend.debug_info(:core_v1, module, data, [:no_copt])
-    roots = [parse_repeated_uint32: 2, parse_repeated_uint64: 2, parse_uint32: 1, parse_uint64: 1]
+    {types, extra_suffixes} =
+      case family do
+        "packed" -> {[:uint32, :uint64], %{{Protox.Varint, :do_decode, 3} => ~LEAN"partial_fixpoint"}}
+        "fixed" -> {[:fixed32, :fixed64, :sfixed32, :sfixed64], %{}}
+      end
+
+    repeated = for type <- types, do: {:"parse_repeated_#{type}", 2}
+    scalar = for type <- types, do: {:"parse_#{type}", 1}
+
+    suffixes =
+      Map.new(repeated, fn {name, arity} ->
+        {{module, name, arity}, ~LEAN"partial_fixpoint monotonicity by packed_monotonicity"}
+      end)
 
     files =
       [
-        termination_suffixes: %{
-          {module, :parse_repeated_uint32, 2} => ~LEAN"partial_fixpoint monotonicity by packed_monotonicity",
-          {module, :parse_repeated_uint64, 2} => ~LEAN"partial_fixpoint monotonicity by packed_monotonicity",
-          {Protox.Varint, :do_decode, 3} => ~LEAN"partial_fixpoint"
-        },
+        termination_suffixes: Map.merge(suffixes, extra_suffixes),
         cutoffs: [{Kernel.Utils, :raise, 1}, {Protox.DecodingError, :new, 2}]
       ]
       |> Lynx.Translation.new()
       |> Lynx.Translation.add({source, core})
-      |> Lynx.Translation.translate(module, roots)
+      |> Lynx.Translation.translate(module, repeated ++ scalar)
       |> Lynx.Translation.assemble()
 
     lean_dir = Path.expand("../Lean", Path.dirname(to_string(Lynx.module_info(:compile)[:source])))
@@ -47,19 +55,19 @@ defmodule Protox.PackedProof do
       Lynx.Commands.verify!(lean_dir, files,
         options: [maxRecDepth: 8192, maxHeartbeats: 4_000_000],
         prelude: Path.join(__DIR__, "packed_prelude"),
-        postlude: Path.join(__DIR__, "packed"),
+        postlude: Path.join(__DIR__, family),
         cache: false,
         debug: :lean,
-        debug_dir: "tmp/packed-laws"
+        debug_dir: "tmp/#{family}-laws"
       )
 
     for report <- reports do
       IO.puts("#{report.module} #{report.status}")
-      for diagnostic <- report.diagnostics, do: IO.puts(diagnostic.message)
+      for diagnostic <- report.diagnostics, do: IO.puts("#{diagnostic.file}:#{diagnostic[:line]} #{diagnostic.message}")
     end
 
     if !Enum.all?(reports, &(&1.status == :ok)), do: System.halt(1)
   end
 end
 
-Protox.PackedProof.verify()
+Protox.PackedProof.verify(List.first(System.argv()) || "packed")

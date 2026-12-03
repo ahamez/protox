@@ -14,6 +14,7 @@ jobs:
           - { name: ZigZag, codec: zigzag }
           - { name: Varint, codec: varint }
           - { name: Packed unsigned varint, codec: packed }
+          - { name: Packed fixed-width, codec: packed, family: fixed }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -38,4 +39,18 @@ jobs:
           LYNX_DEBUG: lean
         run: |
           mix local.hex --force
-          elixir proofs/${{ matrix.codec }}.exs
+          elixir proofs/${{ matrix.codec }}.exs ${{ matrix.family }}
+
+      - name: Verify the fixed32 order mutation
+        if: matrix.family == 'fixed'
+        run: |
+          sed -i 's/parse_repeated_fixed32(\[d, c, b, a | acc\], rest)/parse_repeated_fixed32([c, d, b, a | acc], rest)/' lib/protox/decode.ex
+          git diff --exit-code --quiet lib/protox/decode.ex && exit 1
+          git diff -- lib/protox/decode.ex
+          if elixir proofs/packed.exs fixed > "$RUNNER_TEMP/mutation.log" 2>&1; then
+            echo "Order mutation passed unexpectedly"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/mutation.log"
+          grep -F 'FixedAgreement error' "$RUNNER_TEMP/mutation.log"
+          grep -F 'unsolved goals' "$RUNNER_TEMP/mutation.log"
