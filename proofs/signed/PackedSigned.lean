@@ -1,19 +1,24 @@
 module
 
-public import PackedDecode
+public import PackedWire
+public import Elixir.Protox.Decode
 
 @[expose] public section
 
 namespace Packed.Signed
 open Lynx Lynx.Term.Bitstring Elixir.Protox.Decode
 
+inductive Width where | int32 | int64
+
+def Width.bits : Width → Nat | .int32 => 32 | .int64 => 64
+
 def scalar : Width → Term → Except Exception Term
-  | .u32 => «parse_int32/1»
-  | .u64 => «parse_int64/1»
+  | .int32 => «parse_int32/1»
+  | .int64 => «parse_int64/1»
 
 def packed : Width → Term → Term → Except Exception Term
-  | .u32 => «parse_repeated_int32/2»
-  | .u64 => «parse_repeated_int64/2»
+  | .int32 => «parse_repeated_int32/2»
+  | .int64 => «parse_repeated_int64/2»
 
 -- Retain the low bits, then interpret them as a two's-complement integer.
 def signed (size : Width) (n : Nat) : Int :=
@@ -21,9 +26,9 @@ def signed (size : Width) (n : Nat) : Int :=
   if 2^(size.bits-1) ≤ low then (low : Int) - 2^size.bits else (low : Int)
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 8000000
+set_option maxHeartbeats 400000
 
-theorem signed32 (n : Nat) : «truncate_signed32/1» (.integer n) = .ok (.integer (signed .u32 n)) := by
+theorem signed32 (n : Nat) : «truncate_signed32/1» (.integer n) = .ok (.integer (signed .int32 n)) := by
   have mask : Erlang.erlang.«band/2» (.integer n) (.integer 4294967295) =
       .ok (.integer (n % 2^32 : Nat)) := by
     change Except.ok (.integer ((n &&& (2^32-1) : Nat) : Int)) = _
@@ -31,7 +36,7 @@ theorem signed32 (n : Nat) : «truncate_signed32/1» (.integer n) = .ok (.intege
   by_cases h : 2147483648 ≤ n % 4294967296 <;>
     simp [«truncate_signed32/1», mask, signed, Width.bits, h, Lynx.Except.guard, Erlang.erlang.«-/2»]
 
-theorem signed64 (n : Nat) : «truncate_signed64/1» (.integer n) = .ok (.integer (signed .u64 n)) := by
+theorem signed64 (n : Nat) : «truncate_signed64/1» (.integer n) = .ok (.integer (signed .int64 n)) := by
   have mask : Erlang.erlang.«band/2» (.integer n) (.integer 18446744073709551615) =
       .ok (.integer (n % 2^64 : Nat)) := by
     change Except.ok (.integer ((n &&& (2^64-1) : Nat) : Int)) = _
@@ -43,6 +48,13 @@ theorem scalar_step (size : Width) (w : Word) (tail : List Bool) (ht : tail.leng
     scalar size (ofBits (w.put tail)) = .ok (.tuple #[.integer (signed size w.value), ofBits tail]) := by
   cases size <;> simp [scalar, «parse_int32/1», «parse_int64/1», decoded w tail ht, signed32, signed64]
 
+private theorem nonempty_byte (f : Bool) (d : Fin 128) (xs : List Bool) :
+    matchEnd (ofBits (byte f d xs)) = false := by simp [matchEnd_bits, byte]
+
+private theorem skip_zero {α : Type} (yes : Unit → α) (no : Term → α) :
+    «parse_repeated_int32/2».match_4 (fun _ => α) (.integer 1) yes no = no (.integer 1) := rfl
+
+set_option maxHeartbeats 8000000 in
 theorem step (size : Width) (w : Word) (acc : Term) (xs : List Bool) (ht : xs.length % 8 = 0) :
     packed size acc (ofBits (w.put xs)) =
       packed size (.cons (.integer (signed size w.value)) acc) (ofBits xs) := by
@@ -59,9 +71,9 @@ theorem step (size : Width) (w : Word) (acc : Term) (xs : List Bool) (ht : xs.le
         Int.reduceToNat, bind, Except.bind, combine, Nat.reducePow, signed32, signed64, one]
       all_goals first
       | rfl
-      | apply congrArg (fun n : Nat => «parse_repeated_int32/2» (.cons (.integer (signed .u32 n)) acc) (ofBits xs))
+      | apply congrArg (fun n : Nat => «parse_repeated_int32/2» (.cons (.integer (signed .int32 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
-      | apply congrArg (fun n : Nat => «parse_repeated_int64/2» (.cons (.integer (signed .u64 n)) acc) (ofBits xs))
+      | apply congrArg (fun n : Nat => «parse_repeated_int64/2» (.cons (.integer (signed .int64 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
 
 def scalarLoop (size : Width) : Nat → Term → Term → Except Exception Term

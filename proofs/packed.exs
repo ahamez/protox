@@ -25,9 +25,12 @@ defmodule Protox.PackedProof do
       :beam_lib.chunks(:code.which(module), [:debug_info])
 
     {:ok, core} = backend.debug_info(:core_v1, module, data, [:no_copt])
+    varint_suffix = %{{Protox.Varint, :do_decode, 3} => ~LEAN"partial_fixpoint"}
+
     {types, extra_suffixes} =
       case family do
-        "packed" -> {[:uint32, :uint64, :int32, :int64], %{{Protox.Varint, :do_decode, 3} => ~LEAN"partial_fixpoint"}}
+        "packed" -> {[:uint32, :uint64], varint_suffix}
+        "signed" -> {[:int32, :int64], varint_suffix}
         "float" -> {[:float, :double], %{}}
         "fixed" -> {[:fixed32, :fixed64, :sfixed32, :sfixed64], %{}}
       end

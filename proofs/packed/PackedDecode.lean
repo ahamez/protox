@@ -56,8 +56,8 @@ theorem four (size : Width) (a b c d : Fin 128) (acc : Term) (xs : List Bool)
     simp only [nonempty_byte, read_flag, read_digit, read_tail _ ht, Bool.false_eq_true,
       ite_false, extract_some]
 
-theorem skip_zero {α : Type} (yes : Unit → α) (no : Term → α) :
-    «parse_repeated_int32/2».match_4 (fun _ => α) (.integer 1) yes no = no (.integer 1) := rfl
+private theorem skip_zero {α : Type} (yes : Unit → α) (no : Term → α) :
+    «parse_repeated_uint32/2».match_4 (fun _ => α) (.integer 1) yes no = no (.integer 1) := rfl
 
 set_option maxHeartbeats 8000000
 set_option maxRecDepth 8192

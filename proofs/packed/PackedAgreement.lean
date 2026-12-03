@@ -12,6 +12,9 @@ theorem payload_cons (w : Word) (ws : List Word) : payload (w :: ws) = w.put (pa
 
 private theorem read_empty : matchInteger (ofBits []) (.integer 1) 1 false false = none := rfl
 
+private theorem skip_zero {α : Type} (yes : Unit → α) (no : Term → α) :
+    «parse_repeated_uint32/2».match_4 (fun _ => α) (.integer 1) yes no = no (.integer 1) := rfl
+
 theorem clip_digit (size : Width) (d : Fin 128) : size.clip d.val = .integer d.val := by
   cases size <;> simp [Width.clip, Width.bits, Nat.mod_eq_of_lt (by omega : d.val < 4294967296),
     Nat.mod_eq_of_lt (by omega : d.val < 18446744073709551616)]
