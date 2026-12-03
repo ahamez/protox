@@ -107,48 +107,6 @@ jobs:
       - name: Run tests
         run: mix coveralls.github --parallel --timeout 600000 --include conformance
 
-      - name: Compare coverage before and after signed varint test changes
-        if: matrix.elixir == '1.20' && !matrix.unlock_deps
-        run: |
-          file=test/protox/decode_optimizations_test.exs
-          trap 'git restore -- "$file"' EXIT
-          gh api -H "Accept: application/vnd.github.raw+json" \
-            "repos/$GITHUB_REPOSITORY/contents/$file?ref=46bb0e226aa15e7898ce569c5d9f512f2bc79b35" > "$file"
-          mix coveralls.json --seed 0 --timeout 600000
-          cp cover/excoveralls.json "$RUNNER_TEMP/before.json"
-          git restore -- "$file"
-          mix coveralls.json --seed 0 --timeout 600000
-          python3 - <<'PY'
-          import json, os
-
-          def snapshot(path):
-              with open(path) as report:
-                  files = json.load(report)["source_files"]
-              return {f["name"]: {i: hits > 0 for i, hits in enumerate(f["coverage"], 1)
-                                  if hits is not None} for f in files}
-
-          before = snapshot(os.path.join(os.environ["RUNNER_TEMP"], "before.json"))
-          after = snapshot("cover/excoveralls.json")
-          for label, files in [("before", before), ("after", after)]:
-              for path in ["lib/protox/decode.ex"]:
-                  print(f"{label} {path} {sum(files[path].values())}/{len(files[path])}")
-              print(f"{label} total {sum(sum(lines.values()) for lines in files.values())}/"
-                    f"{sum(len(lines) for lines in files.values())}")
-          if before != after:
-              for path in before.keys() | after.keys():
-                  old, new = before.get(path, {}), after.get(path, {})
-                  for line in old.keys() | new.keys():
-                      if old.get(line) != new.get(line):
-                          print(path, line, old.get(line), new.get(line))
-              if any(hit and not after.get(path, {}).get(line) for path, lines in before.items()
-                     for line, hit in lines.items()):
-                  raise SystemExit("Previously covered lines lost coverage")
-              print("Newly covered lines listed above")
-          else:
-              print("Identical executable and covered line sets in every reported file")
-          PY
-
-
       - name: Check formatting
         run: mix format --check-formatted
         if: ${{ matrix.check_format }}
