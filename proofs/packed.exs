@@ -63,7 +63,10 @@ defmodule Protox.PackedProof do
 
     for report <- reports do
       IO.puts("#{report.module} #{report.status}")
-      for diagnostic <- report.diagnostics, do: IO.puts("#{diagnostic.file}:#{diagnostic[:line]} #{diagnostic.message}")
+
+      for diagnostic <- report.diagnostics do
+        IO.puts("#{diagnostic.file}:#{diagnostic[:line]} #{diagnostic.message}")
+      end
     end
 
     if !Enum.all?(reports, &(&1.status == :ok)), do: System.halt(1)
