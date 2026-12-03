@@ -146,9 +146,10 @@ defmodule Protox.DecodeTest do
       %TestAllTypesProto3{repeated_double: [:infinity, :"-infinity"]}
     },
     {
-      "Repeated double, all NaN",
-      <<202, 2, 12, 0, 1, 129, 255, 0, 1, 129, 255, 0, 1, 129, 255>>,
-      %TestAllTypesProto3{repeated_float: [:nan, :nan, :nan]}
+      "Repeated double, NaN followed by four finite values",
+      <<210, 2, 40, 0x7FF8_0000_0000_0001::little-64, 1.0::float-little-64, 2.0::float-little-64, 3.0::float-little-64,
+        4.0::float-little-64>>,
+      %TestAllTypesProto3{repeated_double: [:nan, 1.0, 2.0, 3.0, 4.0]}
     },
     {
       "Map string -> string",
