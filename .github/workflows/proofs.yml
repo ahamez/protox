@@ -42,6 +42,17 @@ jobs:
           mix local.hex --force
           elixir proofs/${{ matrix.codec }}.exs ${{ matrix.family }}
 
-      - name: Inspect translated float clauses
-        if: always() && matrix.family == 'float'
-        run: cat tmp/float-laws/Elixir/Protox/Decode.lean
+      - name: Verify the double NaN mutation
+        if: matrix.family == 'float'
+        run: |
+          sed -i '/def parse_double(<<_fraction_low/{n;s/{:nan, rest}/{:infinity, rest}/;}' lib/protox/decode.ex
+          git diff --exit-code --quiet && exit 1
+          git diff
+          if elixir proofs/packed.exs float > "$RUNNER_TEMP/mutation.log" 2>&1; then
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/mutation.log"
+          grep -F 'FloatWire error' "$RUNNER_TEMP/mutation.log"
+          grep -F 'Tactic `rfl` failed' "$RUNNER_TEMP/mutation.log"
+          git restore lib/protox/decode.ex
+          elixir proofs/packed.exs float
