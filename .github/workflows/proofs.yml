@@ -13,7 +13,7 @@ jobs:
         include:
           - { name: ZigZag, codec: zigzag }
           - { name: Varint, codec: varint }
-          - { name: Packed unsigned varint, codec: packed }
+          - { name: Packed integer varint, codec: packed }
           - { name: Packed fixed-width, codec: packed, family: fixed }
           - { name: Packed floating-point, codec: packed, family: float }
     runs-on: ubuntu-24.04
@@ -41,3 +41,10 @@ jobs:
         run: |
           mix local.hex --force
           elixir proofs/${{ matrix.codec }}.exs ${{ matrix.family }}
+
+      - name: Inspect signed decoder translation
+        if: always() && matrix.name == 'Packed integer varint'
+        run: |
+          file=tmp/packed-laws/Elixir/Protox/Decode.lean
+          sed -n '/^def «truncate_signed/,/^$/p' "$file"
+          sed -n '/^def «parse_repeated_int32/,/matchInteger/p' "$file" | head -40
