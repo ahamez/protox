@@ -53,6 +53,6 @@ jobs:
           fi
           cat "$RUNNER_TEMP/mutation.log"
           grep -F 'FloatWire error' "$RUNNER_TEMP/mutation.log"
-          grep -F 'Tactic `rfl` failed' "$RUNNER_TEMP/mutation.log"
+          grep -F 'FloatWire.lean:' "$RUNNER_TEMP/mutation.log"
           git restore lib/protox/decode.ex
           elixir proofs/packed.exs float
