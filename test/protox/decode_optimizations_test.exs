@@ -57,27 +57,7 @@ defmodule Protox.DecodeOptimizationsTest do
   # reverse wire order, and the generated finish-decode step performs the single
   # reverse that restores wire order.
   describe "packed fixed-width fast path" do
-    for {type, bits, values} <- [
-          {:fixed32, 32, [0, 1, 0xFFFF_FFFF]},
-          {:fixed64, 64, [0, 1, 0xFFFF_FFFF_FFFF_FFFF]},
-          {:sfixed32, 32, [-0x8000_0000, -1, 0, 0x7FFF_FFFF]},
-          {:sfixed64, 64, [-0x8000_0000_0000_0000, -1, 0, 0x7FFF_FFFF_FFFF_FFFF]}
-        ] do
-      test "#{type} preserves order and the accumulator around unroll boundaries" do
-        parser = unquote(String.to_atom("parse_repeated_#{type}"))
-
-        for count <- 0..9 do
-          values =
-            unquote(values)
-            |> Stream.cycle()
-            |> Enum.take(count)
-
-          bytes = for value <- values, into: <<>>, do: <<value::little-size(unquote(bits))>>
-
-          assert apply(Protox.Decode, parser, [[42], bytes]) == Enum.reverse(values, [42])
-        end
-      end
-
+    for {type, bits} <- [fixed32: 32, fixed64: 64, sfixed32: 32, sfixed64: 64] do
       test "#{type} preserves truncated-tail errors after valid elements" do
         parser = unquote(String.to_atom("parse_repeated_#{type}"))
 

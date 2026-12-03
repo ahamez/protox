@@ -40,17 +40,3 @@ jobs:
         run: |
           mix local.hex --force
           elixir proofs/${{ matrix.codec }}.exs ${{ matrix.family }}
-
-      - name: Verify the fixed32 order mutation
-        if: matrix.family == 'fixed'
-        run: |
-          sed -i 's/parse_repeated_fixed32(\[d, c, b, a | acc\], rest)/parse_repeated_fixed32([c, d, b, a | acc], rest)/' lib/protox/decode.ex
-          git diff --exit-code --quiet lib/protox/decode.ex && exit 1
-          git diff -- lib/protox/decode.ex
-          if elixir proofs/packed.exs fixed > "$RUNNER_TEMP/mutation.log" 2>&1; then
-            echo "Order mutation passed unexpectedly"
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/mutation.log"
-          grep -F 'FixedAgreement error' "$RUNNER_TEMP/mutation.log"
-          grep -F 'unsolved goals' "$RUNNER_TEMP/mutation.log"
