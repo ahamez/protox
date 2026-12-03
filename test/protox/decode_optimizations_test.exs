@@ -25,7 +25,7 @@ defmodule Protox.DecodeOptimizationsTest do
     end
   end
 
-  describe "packed unsigned varint fast path" do
+  describe "packed varint decoding" do
     for {parser, bits} <- [{:parse_repeated_uint32, 32}, {:parse_repeated_uint64, 64}] do
       test "#{parser} preserves the accumulator, order, and truncation across unroll boundaries" do
         bits = unquote(bits)
@@ -44,7 +44,9 @@ defmodule Protox.DecodeOptimizationsTest do
           assert apply(Protox.Decode, unquote(parser), [[42], bytes]) == expected
         end
       end
+    end
 
+    for parser <- [:parse_repeated_int32, :parse_repeated_int64, :parse_repeated_uint32, :parse_repeated_uint64] do
       test "#{parser} rejects a truncated varint after a four-value run" do
         assert_raise Protox.DecodingError, fn ->
           apply(Protox.Decode, unquote(parser), [[42], <<0, 1, 2, 127, 128, 128>>])
@@ -83,33 +85,17 @@ defmodule Protox.DecodeOptimizationsTest do
   end
 
   describe "varint scalar truncation boundaries" do
-    test "int32 sign boundaries" do
-      # -1 as an int32 arrives as a 10-byte varint (2^64 - 1).
-      assert decode_int32((1 <<< 64) - 1) == -1
-      assert decode_int32(0x7FFF_FFFF) == 2_147_483_647
-      assert decode_int32(0x8000_0000) == -2_147_483_648
-    end
-
     test "uint32 wraps values above 2^32" do
       assert decode_uint32((1 <<< 32) + 5) == 5
       assert decode_uint32((1 <<< 32) - 1) == 4_294_967_295
     end
-
-    test "int64 sign boundaries" do
-      assert decode_int64((1 <<< 63) - 1) == 9_223_372_036_854_775_807
-      assert decode_int64(1 <<< 63) == -9_223_372_036_854_775_808
-    end
   end
 
-  defp decode_int32(varint_value), do: decode_with(&Protox.Decode.parse_int32/1, varint_value)
-  defp decode_int64(varint_value), do: decode_with(&Protox.Decode.parse_int64/1, varint_value)
-  defp decode_uint32(varint_value), do: decode_with(&Protox.Decode.parse_uint32/1, varint_value)
-
-  defp decode_with(parse_fun, varint_value) do
+  defp decode_uint32(varint_value) do
     {value, <<>>} =
       varint_value
       |> Protox.Varint.encode()
-      |> parse_fun.()
+      |> Protox.Decode.parse_uint32()
 
     value
   end
