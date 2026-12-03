@@ -42,9 +42,17 @@ jobs:
           mix local.hex --force
           elixir proofs/${{ matrix.codec }}.exs ${{ matrix.family }}
 
-      - name: Inspect signed decoder translation
-        if: always() && matrix.name == 'Packed integer varint'
+      - name: Verify the signed int32 mutation
+        if: matrix.name == 'Packed integer varint'
         run: |
-          file=tmp/packed-laws/Elixir/Protox/Decode.lean
-          sed -n '/^def «truncate_signed/,/^$/p' "$file"
-          sed -n '/^def «parse_repeated_int32/,/matchInteger/p' "$file" | head -40
+          sed -i 's/truncated when truncated >= 0x8000_0000 ->/truncated when truncated > 0x8000_0000 ->/' lib/protox/decode.ex
+          git diff --quiet && exit 1
+          git diff
+          if elixir proofs/packed.exs packed > "$RUNNER_TEMP/signed-mutation.log" 2>&1; then
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/signed-mutation.log"
+          grep -F 'PackedSigned error' "$RUNNER_TEMP/signed-mutation.log"
+          grep -F 'PackedSigned.lean:' "$RUNNER_TEMP/signed-mutation.log"
+          git restore lib/protox/decode.ex
+          elixir proofs/packed.exs packed
