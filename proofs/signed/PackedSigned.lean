@@ -33,7 +33,8 @@ theorem signed32 (n : Nat) : «truncate_signed32/1» (.integer n) = .ok (.intege
       .ok (.integer (n % 2^32 : Nat)) := by
     change Except.ok (Term.integer ((n &&& (2^32-1) : Nat) : Int)) = _
     rw [Nat.and_two_pow_sub_one_eq_mod]
-  have guard : (2147483648 ≤ (n : Int) % 4294967296) ↔ 2147483648 ≤ n % 4294967296 := by omega
+  have guard : (2147483648 ≤ (n : Int) % 4294967296) ↔
+      2147483648 ≤ n % 4294967296 := by omega
   by_cases h : 2147483648 ≤ n % 4294967296 <;>
     simp [«truncate_signed32/1», mask, signed, Width.bits, guard, h]
 
@@ -42,7 +43,8 @@ theorem signed64 (n : Nat) : «truncate_signed64/1» (.integer n) = .ok (.intege
       .ok (.integer (n % 2^64 : Nat)) := by
     change Except.ok (Term.integer ((n &&& (2^64-1) : Nat) : Int)) = _
     rw [Nat.and_two_pow_sub_one_eq_mod]
-  have guard : (9223372036854775808 ≤ (n : Int) % 18446744073709551616) ↔ 9223372036854775808 ≤ n % 18446744073709551616 := by omega
+  have guard : (9223372036854775808 ≤ (n : Int) % 18446744073709551616) ↔
+      9223372036854775808 ≤ n % 18446744073709551616 := by omega
   by_cases h : 9223372036854775808 ≤ n % 18446744073709551616 <;>
     simp [«truncate_signed64/1», mask, signed, Width.bits, guard, h]
 
