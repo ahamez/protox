@@ -36,6 +36,18 @@ jobs:
       - name: Add Lean to PATH
         run: echo "$(mise where github:leanprover/lean4)/bin" >> "$GITHUB_PATH"
 
+      - name: Export signed translation for proof development
+        if: matrix.family == 'signed'
+        run: |
+          mix local.hex --force
+          mkdir -p "$RUNNER_TEMP/empty-postlude"
+          sed -i 's/postlude: Path.join(__DIR__, family)/postlude: Path.join(System.fetch_env!("RUNNER_TEMP"), "empty-postlude")/' proofs/packed.exs
+          elixir proofs/packed.exs signed
+          git restore proofs/packed.exs
+          echo BEGIN_TRANSLATION
+          tar -czf - -C tmp/signed-laws . | base64
+          echo END_TRANSLATION
+
       - name: Verify the production codec
         env:
           LYNX_DEBUG: lean
