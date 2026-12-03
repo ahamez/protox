@@ -69,9 +69,10 @@ theorem step (size : Width) (w : Word) (acc : Term) (xs : List Bool) (ht : xs.le
     cases size <;> simp only [packed, scalar] at one ⊢
     all_goals
       conv => lhs; first | rw [«parse_repeated_int32/2».eq_def] | rw [«parse_repeated_int64/2».eq_def]
+      -- Rewrite successful binds directly so the kernel shares the remaining computation.
       simp (disch := omega) only [nonempty_byte, read_flag, read_digit, read_tail _ ht,
         Bool.false_eq_true, ite_false, ite_true, extract_some, ↓skip_zero, left_shift,
-        Int.reduceToNat, bind, Except.bind, combine, Nat.reducePow, signed32, signed64, one]
+        Int.reduceToNat, Lynx.Except.ok_bind, combine, Nat.reducePow, signed32, signed64, one]
       all_goals first
       | apply congrArg (fun n : Nat => «parse_repeated_int32/2» (.cons (.integer (signed .int32 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
