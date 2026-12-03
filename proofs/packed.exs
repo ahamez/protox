@@ -28,6 +28,7 @@ defmodule Protox.PackedProof do
     {types, extra_suffixes} =
       case family do
         "packed" -> {[:uint32, :uint64], %{{Protox.Varint, :do_decode, 3} => ~LEAN"partial_fixpoint"}}
+        "float" -> {[:float, :double], %{}}
         "fixed" -> {[:fixed32, :fixed64, :sfixed32, :sfixed64], %{}}
       end
 
