@@ -8,22 +8,28 @@ public import Elixir.Protox.Decode
 namespace Packed.Signed
 open Lynx Lynx.Term.Bitstring Elixir.Protox.Decode
 
-inductive Width where | int32 | int64
+inductive Width where | int32 | int64 | sint32 | sint64
 
-def Width.bits : Width → Nat | .int32 => 32 | .int64 => 64
+def Width.bits : Width → Nat | .int32 | .sint32 => 32 | .int64 | .sint64 => 64
 
 def scalar : Width → Term → Except Exception Term
   | .int32 => «parse_int32/1»
   | .int64 => «parse_int64/1»
+  | .sint32 => «parse_sint32/1»
+  | .sint64 => «parse_sint64/1»
 
 def packed : Width → Term → Term → Except Exception Term
   | .int32 => «parse_repeated_int32/2»
   | .int64 => «parse_repeated_int64/2»
+  | .sint32 => «parse_repeated_sint32/2»
+  | .sint64 => «parse_repeated_sint64/2»
 
--- Retain the low bits, then interpret them as a two's-complement integer.
+-- Both encodings retain the low bits before interpreting the sign.
 def signed (size : Width) (n : Nat) : Int :=
   let low := n % 2^size.bits
-  if 2^(size.bits-1) ≤ low then (low : Int) - 2^size.bits else (low : Int)
+  match size with
+  | .int32 | .int64 => if 2^(size.bits-1) ≤ low then (low : Int) - 2^size.bits else (low : Int)
+  | .sint32 | .sint64 => if (low : Int) % 2 = 0 then (low : Int) / 2 else -((low : Int) / 2) - 1
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 400000
@@ -48,9 +54,34 @@ theorem signed64 (n : Nat) : «truncate_signed64/1» (.integer n) = .ok (.intege
   by_cases h : 9223372036854775808 ≤ n % 18446744073709551616 <;>
     simp [«truncate_signed64/1», mask, signed, Width.bits, guard, h]
 
+private theorem truncate32 (n : Nat) :
+    «truncate_unsigned32/1» (.integer n) = .ok (.integer (n % 2^32 : Nat)) := by
+  change Except.ok (Term.integer ((n &&& (2^32-1) : Nat) : Int)) = _
+  rw [Nat.and_two_pow_sub_one_eq_mod]
+
+private theorem truncate64 (n : Nat) :
+    «truncate_unsigned64/1» (.integer n) = .ok (.integer (n % 2^64 : Nat)) := by
+  change Except.ok (Term.integer ((n &&& (2^64-1) : Nat) : Int)) = _
+  rw [Nat.and_two_pow_sub_one_eq_mod]
+
+private theorem zigzag (n : Nat) : Elixir.Protox.Zigzag.«decode/1» (.integer n) =
+    .ok (.integer (if (n : Int) % 2 = 0 then (n : Int) / 2 else -((n : Int) / 2) - 1)) := by
+  have mask := Erlang.erlang.«band/2_mask» (n : Int) 1 (Int.ofNat_zero_le n)
+  by_cases even : (n : Int) % 2 = 0 <;>
+    simp [Elixir.Protox.Zigzag.«decode/1», mask, even, Erlang.erlang.«bsr/2», Int.shiftRight_eq_div_pow] <;> omega
+
+private theorem zigzag32 (n : Nat) : Elixir.Protox.Zigzag.«decode/1» (.integer (n % 2^32 : Nat)) =
+    .ok (.integer (signed .sint32 n)) :=
+  zigzag _
+
+private theorem zigzag64 (n : Nat) : Elixir.Protox.Zigzag.«decode/1» (.integer (n % 2^64 : Nat)) =
+    .ok (.integer (signed .sint64 n)) :=
+  zigzag _
+
 theorem scalar_step (size : Width) (w : Word) (tail : List Bool) (ht : tail.length % 8 = 0) :
     scalar size (ofBits (w.put tail)) = .ok (.tuple #[.integer (signed size w.value), ofBits tail]) := by
-  cases size <;> simp [scalar, «parse_int32/1», «parse_int64/1», decoded w tail ht, signed32, signed64]
+  cases size <;> simp [scalar, «parse_int32/1», «parse_int64/1», «parse_sint32/1», «parse_sint64/1»,
+    decoded w tail ht, signed32, signed64, truncate32, truncate64, zigzag32, zigzag64]
 
 private theorem nonempty_byte (f : Bool) (d : Fin 128) (xs : List Bool) :
     matchEnd (ofBits (byte f d xs)) = false := by simp [matchEnd_bits, byte]
@@ -70,15 +101,26 @@ theorem step (size : Width) (w : Word) (acc : Term) (xs : List Bool) (ht : xs.le
     simp only [Word.put] at one ⊢
     cases size <;> simp only [packed, scalar] at one ⊢
     all_goals
-      conv => lhs; first | rw [«parse_repeated_int32/2».eq_def] | rw [«parse_repeated_int64/2».eq_def]
+      conv =>
+        lhs
+        first
+        | rw [«parse_repeated_int32/2».eq_def]
+        | rw [«parse_repeated_int64/2».eq_def]
+        | rw [«parse_repeated_sint32/2».eq_def]
+        | rw [«parse_repeated_sint64/2».eq_def]
       -- Rewrite successful binds directly so the kernel shares the remaining computation.
       simp (disch := omega) only [nonempty_byte, read_flag, read_digit, read_tail _ ht,
         Bool.false_eq_true, ite_false, ite_true, extract_some, ↓skip_zero, left_shift,
-        Int.reduceToNat, Lynx.Except.ok_bind, combine, Nat.reducePow, signed32, signed64, one]
+        Int.reduceToNat, Lynx.Except.ok_bind, combine, Nat.reducePow, signed32, signed64,
+        truncate32, truncate64, zigzag32, zigzag64, one]
       all_goals first
       | apply congrArg (fun n : Nat => «parse_repeated_int32/2» (.cons (.integer (signed .int32 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
       | apply congrArg (fun n : Nat => «parse_repeated_int64/2» (.cons (.integer (signed .int64 n)) acc) (ofBits xs))
+        simp only [Word.value] <;> omega
+      | apply congrArg (fun n : Nat => «parse_repeated_sint32/2» (.cons (.integer (signed .sint32 n)) acc) (ofBits xs))
+        simp only [Word.value] <;> omega
+      | apply congrArg (fun n : Nat => «parse_repeated_sint64/2» (.cons (.integer (signed .sint64 n)) acc) (ofBits xs))
         simp only [Word.value] <;> omega
       | rfl
 
@@ -100,6 +142,8 @@ theorem packed_values (size : Width) (ws : List Word) (acc : Term) :
     cases size <;> simp only [packed]
     · rw [«parse_repeated_int32/2».eq_def]; rfl
     · rw [«parse_repeated_int64/2».eq_def]; rfl
+    · rw [«parse_repeated_sint32/2».eq_def]; rfl
+    · rw [«parse_repeated_sint64/2».eq_def]; rfl
   | cons w ws ih =>
     change packed size acc (ofBits (w.put (payload ws))) = _
     rw [step _ _ _ _ (aligned_payload ws)]
