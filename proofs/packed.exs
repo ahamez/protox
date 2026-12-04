@@ -30,7 +30,7 @@ defmodule Protox.PackedProof do
     {types, extra_suffixes} =
       case family do
         "packed" -> {[:uint32, :uint64], varint_suffix}
-        "signed" -> {[:int32, :int64], varint_suffix}
+        "signed" -> {[:int32, :int64, :sint32, :sint64], varint_suffix}
         "float" -> {[:float, :double], %{}}
         "fixed" -> {[:fixed32, :fixed64, :sfixed32, :sfixed64], %{}}
       end

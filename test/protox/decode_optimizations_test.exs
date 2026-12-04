@@ -46,7 +46,14 @@ defmodule Protox.DecodeOptimizationsTest do
       end
     end
 
-    for parser <- [:parse_repeated_int32, :parse_repeated_int64, :parse_repeated_uint32, :parse_repeated_uint64] do
+    for parser <- [
+          :parse_repeated_int32,
+          :parse_repeated_int64,
+          :parse_repeated_sint32,
+          :parse_repeated_sint64,
+          :parse_repeated_uint32,
+          :parse_repeated_uint64
+        ] do
       test "#{parser} rejects a truncated varint after a four-value run" do
         assert_raise Protox.DecodingError, fn ->
           apply(Protox.Decode, unquote(parser), [[42], <<0, 1, 2, 127, 128, 128>>])
