@@ -27,7 +27,7 @@ jobs:
           otp-version: "29.0.6"
 
       - name: Install Lean
-        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: github:leanprover/lean4
           add_shims_to_path: false
