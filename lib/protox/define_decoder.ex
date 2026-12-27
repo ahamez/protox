@@ -145,7 +145,10 @@ defmodule Protox.DefineDecoder do
             end
           end)
 
-        fallback = quote(do: (_other -> unquote(msg_var)))
+        fallback =
+          quote do
+            _other -> unquote(msg_var)
+          end
 
         quote do
           case unquote(field_value(msg_var, parent)), do: unquote(clauses ++ fallback)
