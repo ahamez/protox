@@ -57,4 +57,11 @@ theorem oneof_switch :
       .ok (expected 0 [3]) := by
   cbv
 
+open Lean Elab Command in
+run_cmd do
+  for law in [``singular_merge, ``optional_merge, ``oneof_merge, ``oneof_switch] do
+    for axiomName in ← collectAxioms law do
+      unless axiomName ∈ [``propext, ``Quot.sound, ``Classical.choice] do
+        throwError "{law} depends on {axiomName}"
+
 end FragmentLaws
