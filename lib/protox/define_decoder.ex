@@ -12,7 +12,6 @@ defmodule Protox.DefineDecoder do
       delimited: Macro.var(:delimited, __MODULE__),
       msg: Macro.var(:msg, __MODULE__),
       rest: Macro.var(:rest, __MODULE__),
-      set_fields: Macro.var(:set_fields, __MODULE__),
       value: Macro.var(:value, __MODULE__)
     }
 
@@ -53,7 +52,9 @@ defmodule Protox.DefineDecoder do
     quote do
       @spec decode!(binary()) :: t() | no_return()
       def decode!(bytes) do
-        parse_key_value(bytes, __struct__())
+        bytes
+        |> parse_key_value(__struct__())
+        |> __finish_decode__()
       end
     end
   end
@@ -66,11 +67,18 @@ defmodule Protox.DefineDecoder do
     finish_decode = make_finish_decode(fields, vars.msg, unknown_fields_name)
 
     quote do
-      @spec parse_key_value(binary(), struct()) :: struct()
-      defp parse_key_value(<<>>, msg) do
-        unquote(finish_decode)
-      end
+      # Each occurrence is parsed as its own bounded binary. Reuse the unfinished
+      # state so repeated and unknown values need only one reversal per message.
+      @doc false
+      @spec __decode_fragment__(binary(), t() | nil) :: t()
+      def __decode_fragment__(bytes, msg), do: parse_key_value(bytes, msg || __struct__())
 
+      @doc false
+      @spec __finish_decode__(t()) :: t()
+      def __finish_decode__(unquote(vars.msg)), do: unquote(finish_decode)
+
+      @spec parse_key_value(binary(), struct()) :: struct()
+      defp parse_key_value(<<>>, msg), do: msg
       defp parse_key_value(bytes, msg), do: unquote(parse_key_value_body)
     end
   end
@@ -96,19 +104,55 @@ defmodule Protox.DefineDecoder do
       end
     end
 
-    {init_field_names, [last_field_name]} =
-      Enum.split(repeated_field_names ++ [unknown_fields_name], -1)
+    list_updates = Enum.map(repeated_field_names ++ [unknown_fields_name], update)
+    {updates, [last_update]} = Enum.split(make_finish_embedded_updates(fields, msg_var) ++ list_updates, -1)
 
     rebinds =
-      Enum.map(init_field_names, fn field_name ->
+      Enum.map(updates, fn update ->
         quote do
-          unquote(msg_var) = unquote(update.(field_name))
+          unquote(msg_var) = unquote(update)
         end
       end)
 
     quote do
-      (unquote_splicing(rebinds ++ [update.(last_field_name)]))
+      (unquote_splicing(rebinds ++ [last_update]))
     end
+  end
+
+  defp make_finish_embedded_updates(fields, msg_var) do
+    %{oneofs: oneofs, proto3_optionals: optionals, others: ordinary} = Protox.Defs.split_oneofs(fields)
+
+    embedded_updates =
+      for %Field{type: {:message, mod}, name: name, kind: kind} <- ordinary ++ optionals,
+          kind not in [:packed, :unpacked] do
+        quote do
+          case unquote(field_value(msg_var, name)) do
+            nil -> unquote(msg_var)
+            child -> %{unquote(msg_var) | unquote(name) => unquote(mod).__finish_decode__(child)}
+          end
+        end
+      end
+
+    oneof_updates =
+      for {parent, members} <- Enum.sort(oneofs),
+          messages = Enum.filter(members, &match?({:message, _mod}, &1.type)),
+          messages != [] do
+        clauses =
+          Enum.flat_map(messages, fn %Field{type: {:message, mod}, name: name} ->
+            quote do
+              {unquote(name), child} ->
+                %{unquote(msg_var) | unquote(parent) => {unquote(name), unquote(mod).__finish_decode__(child)}}
+            end
+          end)
+
+        fallback = quote(do: (_other -> unquote(msg_var)))
+
+        quote do
+          case unquote(field_value(msg_var, parent)), do: unquote(clauses ++ fallback)
+        end
+      end
+
+    embedded_updates ++ oneof_updates
   end
 
   defp make_parse_key_value_body(fields, vars, opts) do
@@ -275,28 +319,7 @@ defmodule Protox.DefineDecoder do
   end
 
   defp make_delimited_case_impl(vars, single_generated, %Field{} = field) do
-    # If the case to decode single occurrences of repeated elements has been generated,
-    # it means that it's a repeated field of scalar elements (as non-scalar cannot be packed,
-    # see https://developers.google.com/protocol-buffers/docs/encoding#optional).
-    # Thus, it's useless to wrap in a list the result of the decoding as it means
-    # we're using a parse_repeated_* function that always returns a list.
-    update_field =
-      if field.type == :bytes do
-        make_update_field(vars.delimited, field, vars, _wrap_value = !single_generated)
-      else
-        # A generated single case means this delimited case decodes a packed run of
-        # scalars: seed the parse_repeated_* accumulator with the field's current
-        # (reversed) list so the run is prepended onto it directly.
-        acc =
-          if single_generated do
-            field_value(vars.msg, field.name)
-          else
-            quote(do: [])
-          end
-
-        parse_delimited = make_parse_delimited(vars.delimited, acc, field.type)
-        make_update_field(parse_delimited, field, vars, _wrap_value = !single_generated)
-      end
+    update_field = make_delimited_update(vars, single_generated, field)
 
     key_bytes = make_literal_key_bytes(field.tag, :packed)
 
@@ -312,6 +335,41 @@ defmodule Protox.DefineDecoder do
     end
   end
 
+  defp make_delimited_update(vars, _single_generated, %Field{kind: %OneOf{}, type: {:message, mod}} = field)
+       when field.label != :proto3_optional do
+    previous =
+      quote do
+        case unquote(field_value(vars.msg, field.kind.parent)) do
+          {unquote(field.name), child} -> child
+          _other -> nil
+        end
+      end
+
+    value = quote(do: unquote(mod).__decode_fragment__(unquote(vars.delimited), unquote(previous)))
+    make_update_field(value, field, vars, true)
+  end
+
+  defp make_delimited_update(vars, _single_generated, %Field{kind: kind, type: {:message, mod}} = field)
+       when is_struct(kind, Scalar) or is_struct(kind, OneOf) do
+    previous = field_value(vars.msg, field.name)
+    value = quote(do: unquote(mod).__decode_fragment__(unquote(vars.delimited), unquote(previous)))
+    make_update_field(value, field, vars, true)
+  end
+
+  defp make_delimited_update(vars, single_generated, field) do
+    # A generated single case means this delimited case decodes a packed run of
+    # scalars. Seed the parser with the field's current reversed list.
+    acc =
+      if single_generated do
+        field_value(vars.msg, field.name)
+      else
+        quote(do: [])
+      end
+
+    value = make_parse_delimited(vars.delimited, acc, field.type)
+    make_update_field(value, field, vars, _wrap_value = !single_generated)
+  end
+
   defp make_update_field(value, %Field{kind: :map} = field, vars, _wrap_value) do
     quote do
       {entry_key, entry_value} = unquote(value)
@@ -323,32 +381,6 @@ defmodule Protox.DefineDecoder do
     end
   end
 
-  defp make_update_field(value, %Field{kind: %OneOf{}, type: {:message, _msg_type}} = field, vars, _wrap_value) do
-    case field.label do
-      :proto3_optional ->
-        quote do
-          # It's unclear if we should merge the value here or not. For now, conformance tests
-          # pass without this.
-          %{unquote(vars.msg) | unquote(field.name) => unquote(value)}
-        end
-
-      _other_label ->
-        quote do
-          case unquote(field_value(vars.msg, field.kind.parent)) do
-            {unquote(field.name), previous_value} ->
-              %{
-                unquote(vars.msg)
-                | unquote(field.kind.parent) =>
-                    {unquote(field.name), Protox.MergeMessage.merge(previous_value, unquote(value))}
-              }
-
-            _no_previous ->
-              %{unquote(vars.msg) | unquote(field.kind.parent) => {unquote(field.name), unquote(value)}}
-          end
-        end
-    end
-  end
-
   defp make_update_field(value, %Field{kind: %OneOf{}} = field, vars, _wrap_value) do
     case field.label do
       :proto3_optional ->
@@ -356,20 +388,6 @@ defmodule Protox.DefineDecoder do
 
       _other_label ->
         quote(do: %{unquote(vars.msg) | unquote(field.kind.parent) => {unquote(field.name), unquote(value)}})
-    end
-  end
-
-  defp make_update_field(value, %Field{kind: %Scalar{}, type: {:message, _msg_type}} = field, vars, _wrap_value) do
-    quote do
-      %{
-        unquote(vars.msg)
-        | unquote(field.name) =>
-            case unquote(field_value(vars.msg, field.name)) do
-              # The field is seen for the first time: nothing to merge.
-              nil -> unquote(value)
-              previous_value -> Protox.MergeMessage.merge(previous_value, unquote(value))
-            end
-      }
     end
   end
 
