@@ -17,6 +17,7 @@ jobs:
           - { name: Packed signed varint, codec: packed, family: signed }
           - { name: Packed fixed-width, codec: packed, family: fixed }
           - { name: Packed floating-point, codec: packed, family: float }
+          - { name: Embedded message decoder, codec: embedded }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
