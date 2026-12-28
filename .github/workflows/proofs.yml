@@ -9,6 +9,7 @@ jobs:
   laws:
     name: ${{ matrix.name }} laws
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { name: ZigZag, codec: zigzag }
@@ -17,6 +18,7 @@ jobs:
           - { name: Packed signed varint, codec: packed, family: signed }
           - { name: Packed fixed-width, codec: packed, family: fixed }
           - { name: Packed floating-point, codec: packed, family: float }
+          - { name: Embedded message decoder, codec: embedded }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +37,18 @@ jobs:
 
       - name: Add Lean to PATH
         run: echo "$(mise where github:leanprover/lean4)/bin" >> "$GITHUB_PATH"
+
+      - name: Install protoc for the generated fixture
+        if: matrix.codec == 'embedded'
+        env:
+          PROTOC_VERSION: "34.1"
+          PROTOC_SHA256: "af27ea66cd26938fe48587804ca7d4817457a08350021a1c6e23a27ccc8c6904"
+        run: |
+          protoc_zip="protoc-${PROTOC_VERSION}-linux-x86_64.zip"
+          wget "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/${protoc_zip}"
+          echo "${PROTOC_SHA256}  ${protoc_zip}" | sha256sum --check --
+          unzip -d "${RUNNER_TEMP}/protoc" "${protoc_zip}"
+          echo "${RUNNER_TEMP}/protoc/bin" >> "$GITHUB_PATH"
 
       - name: Verify the production codec
         env:
