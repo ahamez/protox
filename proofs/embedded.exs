@@ -7,10 +7,19 @@ defmodule Protox.EmbeddedProof do
   import Lynx.Lean
 
   def verify do
-    source = Path.join(__DIR__, "embedded/fixture.ex")
     beam_dir = Path.join(System.tmp_dir!(), "protox-embedded-#{System.pid()}")
     File.mkdir!(beam_dir)
-    System.at_exit(fn _ -> File.rm_rf!(beam_dir) end)
+
+    try do
+      verify(beam_dir)
+    after
+      Code.delete_path(beam_dir)
+      File.rm_rf!(beam_dir)
+    end
+  end
+
+  defp verify(beam_dir) do
+    source = Path.join(__DIR__, "embedded/fixture.ex")
 
     {:ok, _, _} = Kernel.ParallelCompiler.compile_to_path([source], beam_dir, return_diagnostics: true)
     Code.prepend_path(beam_dir)
@@ -71,8 +80,8 @@ defmodule Protox.EmbeddedProof do
       end
     end
 
-    if !Enum.all?(reports, &(&1.status == :ok)), do: System.halt(1)
+    Enum.all?(reports, &(&1.status == :ok))
   end
 end
 
-Protox.EmbeddedProof.verify()
+unless Protox.EmbeddedProof.verify(), do: System.halt(1)
