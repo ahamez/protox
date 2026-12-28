@@ -5,12 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 2.2.0
+
+**⚠️ Regeneration required.** The generator version is now 3. Regenerate checked-in Elixir files with
+`mix protox.generate` when upgrading the runtime.
+
+### Changed
+
+- Increase decoding throughput by about 28% for packed `uint32` and `uint64` fields with 1,024 one-byte values, and reduce heap allocation by 37% for packed fixed-width integer fields containing three values.
 
 ### Fixed
 
-- Avoid quadratic copying when decoding repeated occurrences of a singular embedded message. Each occurrence is validated within its own length boundary. Merging follows protobuf wire semantics for explicit defaults, duplicate map keys, and `oneof` switches.
-- The generator version is now 3. Regenerate checked-in decoders with `mix protox.generate`.
+- Avoid quadratic copying when decoding multiple wire occurrences of a singular embedded message. Thanks to [Andyov0](https://github.com/Andyov0).
 
 ## 2.1.0
 
