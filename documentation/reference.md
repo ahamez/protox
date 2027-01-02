@@ -1,6 +1,6 @@
 # Generated code reference
 
-This documentation lists the functions generated with each Elixir structure associated to a protobuf [message](documentation/reference.md#messages) or [enum](documentation/reference.md#enums).
+This documentation lists the functions generated with each Elixir structure associated to a protobuf [message](#messages) or [enum](#enums).
 
 ## Messages
 
@@ -62,7 +62,7 @@ unknown_fields(msg)
 ```
 
 Get the unknown fields that may have been encountered when decoding data.
-See [Types](documentation/reference.md#types) section to get a description of `Protox.Types.tag`.
+See [Types](#types) section to get a description of `Protox.Types.tag`.
 
 ```elixir
 @spec unknown_fields_name() :: atom()
